@@ -186,8 +186,8 @@ class WebRtcAudioEngine(
 
     private fun tuneOpusSdp(rawSdp: String): String {
         val bitrate = if (lowSignalMode) 6000 else 16000
-        val lines = rawSdp.split("
-").toMutableList()
+        val lineBreak = "\r\n"
+        val lines = rawSdp.split(lineBreak).toMutableList()
         var opusPayload: String? = null
 
         for (line in lines) {
@@ -215,8 +215,7 @@ class WebRtcAudioEngine(
                 lines.add(rtpIndex + 1, "$fmtpPrefix$extraParams")
             }
         }
-        return lines.joinToString("
-")
+        return lines.joinToString(lineBreak)
     }
 
     fun closePeerConnection() {
