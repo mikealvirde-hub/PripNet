@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "143281924747",
+    "project_id": "pripnet-bdc36",
+    "storage_bucket": "pripnet-bdc36.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:143281924747:android:5cbd11260543127316028e",
+        "android_client_info": {
+          "package_name": "com.pripnet.radio"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyArOulsMUZ_FmrOtswlrMSBysnexQNtFgk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
