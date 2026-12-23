@@ -1,0 +1,2 @@
+-keep class com.pripnet.radio.** { *; }
+-keep class org.webrtc.** { *; }
