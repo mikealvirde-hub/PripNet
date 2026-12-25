@@ -1,7 +1,9 @@
 package com.pripnet.radio
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.webrtc.AudioSource
@@ -113,7 +115,7 @@ class WebRtcAudioEngine(
             override fun onDataChannel(dataChannel: DataChannel?) {}
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
-                configureSpeakerphone(true)
+                activateSmartAudioRouting()
             }
         })
 
@@ -141,6 +143,7 @@ class WebRtcAudioEngine(
 
     fun handleRemoteOffer(remoteSdp: String) {
         if (peerConnection == null) prepareChannel()
+        activateSmartAudioRouting()
         val offer = SessionDescription(SessionDescription.Type.OFFER, tuneOpusSdp(remoteSdp))
         peerConnection?.setRemoteDescription(object : SimpleSdpObserver() {
             override fun onSetSuccess() {
@@ -170,16 +173,88 @@ class WebRtcAudioEngine(
     }
 
     fun setMicTransmitting(transmitting: Boolean) {
-        configureSpeakerphone(true)
-        localAudioTrack?.setEnabled(transmitting)
+        if (transmitting) {
+            activateSmartAudioRouting()
+            localAudioTrack?.setEnabled(true)
+        } else {
+            localAudioTrack?.setEnabled(false)
+        }
     }
 
-    private fun configureSpeakerphone(enabled: Boolean) {
+    fun activateSmartAudioRouting() {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         try {
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn = enabled
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val devices = audioManager.availableCommunicationDevices
+                val btDevice = devices.firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                }
+                val wiredDevice = devices.firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                        it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                        it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+                }
+                val speakerDevice = devices.firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                }
+
+                when {
+                    btDevice != null -> audioManager.setCommunicationDevice(btDevice)
+                    wiredDevice != null -> audioManager.setCommunicationDevice(wiredDevice)
+                    speakerDevice != null -> audioManager.setCommunicationDevice(speakerDevice)
+                }
+            } else {
+                val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                val hasBt = outputs.any {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                }
+                val hasWired = outputs.any {
+                    it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                        it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                        it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+                }
+
+                @Suppress("DEPRECATION")
+                when {
+                    hasBt -> {
+                        audioManager.isSpeakerphoneOn = false
+                        audioManager.startBluetoothSco()
+                        audioManager.isBluetoothScoOn = true
+                    }
+                    hasWired -> {
+                        audioManager.isBluetoothScoOn = false
+                        audioManager.stopBluetoothSco()
+                        audioManager.isSpeakerphoneOn = false
+                    }
+                    else -> {
+                        audioManager.isBluetoothScoOn = false
+                        audioManager.stopBluetoothSco()
+                        audioManager.isSpeakerphoneOn = true
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun releaseAudioRouting() {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                audioManager.clearCommunicationDevice()
+            } else {
+                @Suppress("DEPRECATION")
+                run {
+                    audioManager.isBluetoothScoOn = false
+                    audioManager.stopBluetoothSco()
+                    audioManager.isSpeakerphoneOn = false
+                }
+            }
+            audioManager.mode = AudioManager.MODE_NORMAL
         } catch (_: Exception) {
         }
     }
@@ -225,6 +300,7 @@ class WebRtcAudioEngine(
         } catch (_: Exception) {
         }
         peerConnection = null
+        releaseAudioRouting()
         _connectionState.value = "Listo"
     }
 
